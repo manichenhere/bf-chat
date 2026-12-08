@@ -1,0 +1,74 @@
+name: Build & Deploy RisuAI to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this repo (workflow, patch script, character card)
+        uses: actions/checkout@v4
+
+      - name: Clone RisuAI (pinned commit)
+        run: |
+          git init app
+          cd app
+          git remote add origin https://github.com/kwaroran/RisuAI.git
+          git fetch --depth 1 origin 7be08696497b7e0f7ae219cf58e1812ef2129df6
+          git checkout FETCH_HEAD
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: "pnpm"
+          cache-dependency-path: "app/pnpm-lock.yaml"
+
+      - name: Install dependencies
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      - name: Build static site for /bf-chat/ subpath
+        working-directory: app
+        env:
+          VITE_RISU_LEGAL_CONFIGURED: "TRUE"
+        run: pnpm exec vite build --outDir dist --base=/bf-chat/
+
+      - name: Patch absolute paths for subpath hosting
+        run: python3 patch_subpath.py app/dist
+
+      - name: Add character card and Pages housekeeping files
+        run: |
+          cp card/bf-character-card.json app/dist/bf-character-card.json
+          touch app/dist/.nojekyll
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "app/dist"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
