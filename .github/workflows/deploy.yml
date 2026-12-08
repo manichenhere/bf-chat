@@ -45,6 +45,9 @@ jobs:
         working-directory: app
         run: pnpm install --frozen-lockfile
 
+      - name: Patch RisuAI source for subpath hosting
+        run: python3 patch_source.py
+
       - name: Build static site for /bf-chat/ subpath
         working-directory: app
         env:
